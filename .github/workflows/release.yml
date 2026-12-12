@@ -1,0 +1,86 @@
+name: Compilar y publicar
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+            exe: BibleProyector.exe
+          - os: ubuntu-22.04
+            name: Linux
+            exe: BibleProyector
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Dependencias de Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libwayland-dev
+
+      - name: Pruebas
+        run: cargo test --release
+
+      - name: Compilar
+        run: cargo build --release
+
+      - name: Empaquetar
+        shell: bash
+        run: |
+          set -e
+          DIR="BibleProyector"
+          mkdir -p "$DIR/biblias" "$DIR/fondos"
+          cp "target/release/${{ matrix.exe }}" "$DIR/"
+          cp biblias/*.sqlite "$DIR/biblias/"
+          cp assets/imagenes/* "$DIR/fondos/" 2>/dev/null || true
+          cp assets/videos/* "$DIR/fondos/" 2>/dev/null || true
+          cp README.md "$DIR/LEEME.md"
+          cp -r licencias "$DIR/"
+
+      - name: Incluir FFmpeg (fondos de video) en Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-tmp
+          $exe = Get-ChildItem -Recurse ffmpeg-tmp -Filter ffmpeg.exe | Select-Object -First 1
+          Copy-Item $exe.FullName BibleProyector/ffmpeg.exe
+          $lic = Get-ChildItem -Recurse ffmpeg-tmp -Filter LICENSE* | Select-Object -First 1
+          if ($lic) { Copy-Item $lic.FullName BibleProyector/licencias/FFmpeg-LICENSE.txt }
+
+      - name: Comprimir
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a "BibleProyector_${{ matrix.name }}.zip" BibleProyector
+          else
+            chmod +x BibleProyector/BibleProyector
+            zip -r "BibleProyector_${{ matrix.name }}.zip" BibleProyector
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BibleProyector_${{ matrix.name }}
+          path: BibleProyector_${{ matrix.name }}.zip
+
+      - name: Publicar release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: BibleProyector_${{ matrix.name }}.zip

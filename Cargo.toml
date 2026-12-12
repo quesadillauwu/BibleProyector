@@ -1,0 +1,38 @@
+[package]
+name = "bible_proyector"
+version = "2.0.0"
+edition = "2024"
+description = "Proyección de textos bíblicos para iglesias (remake en Rust)"
+license = "MIT"
+repository = "https://github.com/quesadillauwu/BibleProyector"
+build = "build.rs"
+
+[[bin]]
+name = "BibleProyector"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "persistence", "wayland", "x11"] }
+egui = "0.38"
+egui-phosphor = "0.15.0"
+env_logger = "0.11.13"
+fontdb = "0.24.0"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif"] }
+log = "0.4.35"
+rfd = "0.18.0"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+unicode-normalization = "0.1.26"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2
